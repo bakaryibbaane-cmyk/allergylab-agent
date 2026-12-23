@@ -78,3 +78,34 @@ Outil compter_patients, reprise de qualite_donnees, puces_qui_mesurent, repartit
 - Ajoutés et branchés : croiser_colonnes (valeurs d'une colonne clinique associées à plusieurs valeurs d'une autre) et patients_selon_dosages (aucun ou au moins un dosage au-dessus d'un seuil, avec filtre facultatif sur les codes d'une colonne clinique), un test chacun sur la table inventée, une ligne de consigne chacun ; plus une ligne de consigne : un code dont l'énoncé donne lui-même le sens est utilisé tel quel. L'exception correspondante dans « Quand s'abstenir » a été essayée puis retirée après le rejeu des lots. Équipe 5.
 - Rejeu des lots 1 à 3 (une passe, Haiku 5.5, un échantillon par état) : avec l'exception, justesse 7/7 mais abstention 13/14 (une réponse inventée au lot 2) ; sans elle, le lot 2 rejoué donne abstention 4/4 et une erreur API 500, juste à la relance. Une seule exécution par état : la cause n'est pas démontrée. Passe de 35 énoncés du banc via kit agent (37 exécutions dont 2 relances sur erreur 500, une passe) : 19 justes, 1 fausse (écart d'un dixième), 15 abstentions fondées, aucune abstention à tort, aucune réponse sur piège, aucune régression par rapport à la passe précédente ; petits échantillons, à ne pas généraliser. Équipe 5.
 - Manques restants : un filtre « tout code sauf un » oblige à énumérer les codes, et un code oublié décale le résultat ; la règle d'abstention sur un 9 de sens non confirmé peut encore s'opposer à la règle sur les codes donnés par l'énoncé ; le rejeu des lots 1 et 3 n'a pas été refait après le retrait de l'exception. Équipe 5.
+
+## Vérification des onze pages et correctifs (jour 21)
+
+- Vérification : chaque page a été utilisée (listes, cases, boutons), sur le jeu officiel puis sur un petit CSV (colonne vide, colonne constante) et sur le fichier officiel relu par l'import : 280 vérifications en mode rapide, aucun message d'erreur ni exception après correctifs (equipe/analyse/interface/verifier_pages_a_fond.py). Pas de rendu visuel dans un navigateur. Équipe 5.
+- Défaut corrigé, import CSV : les dosages à virgule décimale restaient du texte, si bien que le fichier officiel relu par la page « Jeu de données » n'avait que 6 colonnes numériques sur 247. Nouveau lecteur (equipe/analyse/lecture_csv.py) qui suit la règle du kit par bloc ; une virgule du bloc clinique reste un séparateur de codes (« 1,3 »). Test de non-régression : même forme, mêmes colonnes numériques et mêmes valeurs que kit.donnees.charger().
+- Défaut corrigé, questionnaire : une PCA avec une seule variable affichait une erreur rouge ; elle affiche maintenant l'avertissement des autres analyses.
+- Assistant : tant qu'un CSV importé est actif, l'envoi est désactivé (il répondait sur le jeu officiel, avec un simple avertissement). Un bouton ramène au jeu officiel. Faire interroger le fichier importé par l'agent reste à faire : les outils lisent le fichier officiel et son dictionnaire.
+- Tests : le faux modèle de kit/tests/conftest.py remplaçait time.sleep pour toute la machine ; les attentes internes de git (subprocess avec délai) étaient comptées comme des tentatives, d'où 8 échecs variables sous Linux. Seul le module du modèle reçoit maintenant une horloge factice (changement dans kit/tests/, à signaler à l'animateur). Le test des adresses électroniques échouait à cause du PDF de présentation à la racine (suite d'octets compressés, aucune adresse réelle) : le PDF est sorti du dépôt. testpaths inclut maintenant equipe : 376 réussis, 1 ignoré, 3 passages identiques. Équipe 5.
+- Audit scientifique (AUDIT.md) : dix variables cliniques codées ne sont plus proposées comme quantités ; le machine learning n'impute plus les vides par la médiane (lignes complètes) ; Kruskal-Wallis ajouté à la comparaison des puces ; corrélations avec effectif, p et p ajustée (BH) ; dictionnaire des 256 variables généré et testé ; Streamlit figé à 1.68.0 dans les commandes. 397 tests réussis, 731 vérifications de pages sans problème. Rendu visuel et agent avec le vrai modèle non testés. Équipe 5.
+
+
+
+## Reprise — transmission du jeu actif à l'agent
+
+- `kit/donnees.py` : ajout d'un contexte temporaire isolé (`ContextVar`) pour faire lire aux outils le DataFrame importé, sans remplacer ni modifier le CSV officiel.
+- Le dictionnaire actif est limité aux colonnes connues et présentes dans le fichier. Les colonnes inconnues ne reçoivent aucune interprétation inventée. Les puces mesurantes sont recalculées à partir des valeurs présentes par `Chip_Type`.
+- `equipe/agent.py` : `repondre(question, tableau_actif=None)` accepte le jeu actif ; l'appel sans DataFrame conserve le fonctionnement historique.
+- `equipe/analyse/interface/app.py` : l'assistant interroge désormais le même DataFrame que les autres pages, au lieu de désactiver l'envoi quand un import est actif.
+- `equipe/tests/test_dataset_actif_agent.py` : tests de restauration du jeu officiel, de dérivation des puces mesurantes et de non-interprétation des colonnes inconnues.
+- Validation disponible ici : compilation de tous les fichiers Python réussie ; test direct du contexte réussi (l'import de 2 lignes est lu, Act_d_8 est reconnu comme non mesuré par ALEX et mesuré par ISAC_V1, puis le jeu officiel 4 271 × 256 est retrouvé).
+- Limite : la suite pytest ne démarre pas dans cet environnement, car `httpx2` manque au chargement du `conftest.py`. L'appel réel CodeAgent + modèle/API reste à exécuter dans l'environnement du projet.
+
+
+## Reprise finale — conformité à la soutenance AllergyLab (PDF 11 pages)
+
+- L'assistant reçoit maintenant explicitement le DataFrame actif (`repondre(q, tableau_actif=df)`), qu'il s'agisse du jeu officiel ou d'un CSV importé. Le contexte temporaire est restauré après l'appel et ne remplace jamais le CSV du dépôt.
+- La règle de la diapositive 3 prévaut : les cellules vides restent des absences de mesure ; les codes `-1` et `9` sont comptés et signalés, sans recodage ni exclusion automatique. Le décodeur ne donne pas de sens non confirmé à ces codes.
+- Les dénominateurs des proportions reposent sur les cellules effectivement renseignées dans le périmètre des puces qui mesurent la colonne. Les codes ambigus restent visibles dans les effectifs et les avertissements.
+- La page « Comparaison des puces » est descriptive (tableau et boîtes à moustaches), sans test statistique, conformément à la diapositive 9.
+- Les métadonnées ML affichent les codes `-1` et `9` présents et indiquent si l'option d'exclusion a été activée pour l'analyse. Le fichier source n'est jamais modifié.
+- Limites : le CodeAgent exécute du code local et n'est pas isolé ; la validation visuelle navigateur/mobile et un essai API réel restent à réaliser dans l'environnement de l'équipe.

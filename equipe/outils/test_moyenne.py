@@ -47,7 +47,7 @@ def test_valeurs_speciales_signalees_sans_recodage(tableau, monkeypatch):
     monkeypatch.setattr(mesure, "EFFECTIF_MINIMAL", 3)
     tableau.loc[0, "Act_d_1"] = -1  # patient ALEX
     texte = moyenne.moyenne_colonne("Act_d_1")
-    assert "1 valeurs -1" in texte and "pas été recodées" in texte
+    assert "1 valeurs -1" in texte and "ne sont pas recodées" in texte
     # Laissée dans la moyenne : (-1 + 5,6 + 3 + 0,6 + 1,3) / 12 = 0,7917.
     assert "0.7917 sur 12 patients" in texte
 
@@ -65,10 +65,11 @@ def test_age_reste_calculable(tableau, monkeypatch):
     # Age est une vraie mesure : (34 + 8 + 51 + 27 + 63 + 15 + 42 + 19 + 70 + 38 + 6 + 23) / 12 = 33.
     texte = moyenne.moyenne_colonne("Age")
     assert "33.0000 sur 12 patients mesurés" in texte
-    # Et un 9 y est un âge, ni exclu ni signalé.
+    # Pour Age, 9 est un âge réel : il est conservé sans avertissement de code spécial.
     tableau.loc[0, "Age"] = 9
     texte = moyenne.moyenne_colonne("Age")
-    assert "30.9167 sur 12 patients mesurés" in texte and "valeurs 9" not in texte
+    assert "30.9167 sur 12 patients mesurés" in texte
+    assert "valeurs 9" not in texte
 
 
 def test_9_reste_une_valeur_dans_un_dosage(tableau, monkeypatch):
@@ -76,7 +77,7 @@ def test_9_reste_une_valeur_dans_un_dosage(tableau, monkeypatch):
     tableau.loc[1, "Act_d_1"] = 9  # 0 avant : (10,92 + 9) / 12 = 1,66
     texte = moyenne.moyenne_colonne("Act_d_1")
     assert "1.6600 sur 12 patients mesurés" in texte
-    assert "valeurs 9" not in texte
+    assert "1 valeurs 9" in texte and "ne sont pas recodées" in texte
 
 
 def test_quatre_decimales_pas_de_double_arrondi(tableau, monkeypatch):

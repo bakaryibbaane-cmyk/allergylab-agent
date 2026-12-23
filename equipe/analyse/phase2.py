@@ -88,6 +88,31 @@ def correlation_matrix(df: pd.DataFrame, columns: list[str], method: str = "spea
     return numeric.corr(method=method, min_periods=3)
 
 
+def correlation_pairs(df: pd.DataFrame, columns: list[str], method: str = "spearman") -> pd.DataFrame:
+    """Une ligne par paire de variables : coefficient, effectif utilisé, p-value et p ajustée (Benjamini-Hochberg).
+
+    L'effectif est celui des paires complètes (il change d'une paire à l'autre). Kendall : coefficient et effectif sans p.
+    Une association n'est pas une cause ; avec beaucoup de paires, regarder la p ajustée et non la p brute.
+    """
+    from equipe.analyse import tests_stat
+
+    matrice = correlation_matrix(df, columns, method)
+    numeric = df[columns].apply(pd.to_numeric, errors="coerce")
+    lignes = []
+    for i, a in enumerate(columns):
+        for b in columns[i + 1:]:
+            n = int(numeric[[a, b]].dropna().shape[0])
+            if method == "kendall":
+                coefficient, p = matrice.loc[a, b], None
+            else:
+                resultat = tests_stat.correlation_p(numeric[a], numeric[b], method)
+                coefficient, p = (resultat[0], resultat[1]) if resultat else (None, None)
+            lignes.append({"variable_a": a, "variable_b": b, "coefficient": coefficient, "n": n, "p": p})
+    tableau = pd.DataFrame(lignes)
+    tableau["p_ajustee_BH"] = tests_stat.benjamini_hochberg(tableau["p"].where(tableau["p"].notna(), None).tolist())
+    return tableau
+
+
 def data_quality(df: pd.DataFrame, dictionary: pd.DataFrame | None = None) -> pd.DataFrame:
     """Taux de renseignement global ou, si fourni, seulement pour les puces mesurantes."""
     rows = []
@@ -114,6 +139,19 @@ def data_quality(df: pd.DataFrame, dictionary: pd.DataFrame | None = None) -> pd
                 )
         rows.append(row)
     return pd.DataFrame(rows).sort_values("completude_pct", ascending=True)
+
+
+def quantitative_columns(df: pd.DataFrame, dictionary: pd.DataFrame | None = None) -> list[str]:
+    """Les variables à traiter comme des quantités : les colonnes numériques, SAUF les variables cliniques codées.
+
+    Gender, Rural_or_urban_area, Sensitization, Skin_Symptoms, Blood_Month_sample... contiennent des nombres, mais ce
+    sont des catégories (codes). Une moyenne n'y a aucun sens. Seule Age reste quantitative parmi les variables cliniques.
+    Ces variables restent consultables en fréquences dans la page Exploration.
+    """
+    codees = set()
+    if dictionary is not None:
+        codees = {c for c, b in zip(dictionary["colonne"], dictionary["bloc"]) if b == "clinique" and c != "Age"}
+    return [c for c in numeric_columns(df) if c not in codees]
 
 
 def numeric_columns(df: pd.DataFrame) -> list[str]:

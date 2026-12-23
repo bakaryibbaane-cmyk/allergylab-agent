@@ -1,7 +1,7 @@
 """Vérification hors ligne de l'interface : chaque page se charge sans exception.
 
 Lancement, depuis la racine du dépôt (streamlit et plotly hors verrouillage) :
-    uv run --with streamlit --with plotly --with scikit-learn python equipe/analyse/interface/verifier_interface.py
+    uv run --with streamlit==1.68.0 --with plotly --with scikit-learn python equipe/analyse/interface/verifier_interface.py
 N'appelle ni le modèle ni le réseau (sauf les polices, absentes en test).
 """
 import sys

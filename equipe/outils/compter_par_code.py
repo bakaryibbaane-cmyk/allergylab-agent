@@ -76,10 +76,9 @@ def compter_par_code(colonne: str, codes: str, puce: str | None = None) -> str:
         f"({communs.fr(100 * trouves / garde)} %) ont au moins un des codes {', '.join(demandes)} dans {colonne!r} "
         f"({cadre}) ; cellules lues code par code, le code compte seul ou associé, dénominateur = patients renseignés."
     )
-    if colonne in mesure.COLONNES_9_NON_RENSEIGNE:
-        texte += f" {communs.entier(neuf)} valeurs 9 exclues (non renseigné, sens non confirmé sauf Rural_or_urban_area)."
-    else:
-        texte += " Aucun 9 exclu : cette colonne n'est pas dans la liste des colonnes où 9 est traité comme non renseigné."
+    if neuf:
+        texte += f" Valeurs 9 : {communs.entier(neuf)} (comptées, non exclues ; sens non confirmé)."
+    texte += " Les codes -1 et 9 ne sont jamais recodés."
 
     # Cellules qu'on ne peut pas trancher : un code à plusieurs chiffres qui
     # contient le code cherché (« 10 » pour « 1 ») est lu comme un seul code,
@@ -89,9 +88,7 @@ def compter_par_code(colonne: str, codes: str, puce: str | None = None) -> str:
         if not any(code in liste for code in demandes)
         and any(len(jeton) > 1 and any(code in jeton for code in demandes) for jeton in liste)
     )
-    neuf_associe = 0
-    if colonne in mesure.COLONNES_9_NON_RENSEIGNE:
-        neuf_associe = sum(1 for liste in listes if len(liste) > 1 and "9" in liste)
+    neuf_associe = sum(1 for liste in listes if len(liste) > 1 and "9" in liste)
     if taux < mesure.TAUX_RENSEIGNEMENT_MINIMAL:
         texte += (
             f" Attention : colonne renseignée pour {round(100 * taux)} % des patients seulement, "

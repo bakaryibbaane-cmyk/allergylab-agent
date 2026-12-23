@@ -58,7 +58,7 @@ def test_negatives_et_moins_un_signales(tableau, monkeypatch):
     monkeypatch.setattr(mesure.donnees, "charger", lambda: table)
     texte = outil.agregat_dosages("cellules_negatives")
     assert texte.startswith("2 cellules de dosage strictement négatives")
-    assert "Dont 1 valeurs -1" in texte and "pas été recodées" in texte
+    assert "Codes ambigus signalés dans les dosages : -1 = 1" in texte and "9 = " in texte
 
 
 def test_patients_tous_zero(tableau):

@@ -54,7 +54,7 @@ def test_le_sens_d_un_code_n_est_jamais_dit(tableau):
     assert "signifie" not in texte and "veut dire" not in texte
 
 
-def test_neuf_exclus_et_cellules_ambigues(tableau, monkeypatch):
+def test_neuf_conserves_et_cellules_ambigues(tableau, monkeypatch):
     table = tableau.copy()
     table["Treatment_of_rhinitis"] = table["Treatment_of_rhinitis"].astype(str)
     table.loc[0, "Treatment_of_rhinitis"] = "9"
@@ -62,16 +62,16 @@ def test_neuf_exclus_et_cellules_ambigues(tableau, monkeypatch):
     table.loc[2, "Treatment_of_rhinitis"] = "10"
     monkeypatch.setattr(mesure.donnees, "charger", lambda: table)
     texte = outil.compter_par_code("Treatment_of_rhinitis", "1")
-    # Le « 9 » seul est exclu du dénominateur (11 renseignés) ; « 10 » n'est pas le code 1.
-    assert "3 patients sur 11 renseignés" in texte
-    assert "1 valeurs 9 exclues" in texte
+    # Le « 9 » reste dans le dénominateur ; « 10 » n'est pas le code 1.
+    assert "3 patients sur 12 renseignés" in texte
+    assert "Valeurs 9 : 2 (comptées, non exclues" in texte
     assert "Ambigu : 1 cellules ont un code à plusieurs chiffres" in texte
     assert "Ambigu : 1 cellules associent un 9" in texte
 
 
-def test_colonne_hors_liste_ne_retire_aucun_neuf(tableau):
+def test_code_9_signale_meme_hors_colonnes_historiques(tableau):
     texte = outil.compter_par_code("Treatment_of_athsma", "1")
-    assert "Aucun 9 exclu" in texte
+    assert "Les codes -1 et 9 ne sont jamais recodés" in texte
 
 
 def test_faible_renseignement_prevenu_sans_abstention(tableau, monkeypatch):

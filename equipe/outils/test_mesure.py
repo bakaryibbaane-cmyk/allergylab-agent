@@ -108,43 +108,37 @@ def test_valeurs_speciales_signalees_sans_recodage(tableau):
     assert tableau.loc[0, "Act_d_1"] == -1
 
 
-def test_9_exclu_dans_les_colonnes_non_renseigne(tableau, monkeypatch):
-    # Rural_or_urban_area : 9 = non renseigné (dictionnaire officiel).
+def test_9_est_signale_et_conserve_dans_toutes_les_colonnes(tableau):
     for ligne in (0, 1, 2):
         tableau.loc[ligne, "Rural_or_urban_area"] = 9
-    assert mesure.effectif_mesure("Rural_or_urban_area") == 9
+    assert mesure.effectif_mesure("Rural_or_urban_area") == 12
     assert mesure.valeurs_speciales("Rural_or_urban_area") == [0, 3]
-    # Par puce : les lignes 0 (ALEX), 1 (ISAC_V1) et 2 (ISAC_V2) sont une par puce.
     assert mesure.valeurs_speciales("Rural_or_urban_area", "ALEX") == [0, 1]
-    # La table elle-même n'est pas modifiée : le 9 reste écrit dans le tableau.
-    assert tableau.loc[0, "Rural_or_urban_area"] == 9
-    # Colonne en texte : « 9 » exclu aussi.
     tableau.loc[3, "Treatment_of_rhinitis"] = "9"
-    assert mesure.effectif_mesure("Treatment_of_rhinitis") == 11
+    assert mesure.effectif_mesure("Treatment_of_rhinitis") == 12
+    assert mesure.valeurs_speciales("Treatment_of_rhinitis") == [0, 1]
 
 
-def test_seuil_applique_apres_exclusion_des_9(tableau, monkeypatch):
+def test_9_ne_fait_pas_baisser_le_denominateur(tableau, monkeypatch):
     for ligne in (0, 1, 2):
         tableau.loc[ligne, "Rural_or_urban_area"] = 9
     monkeypatch.setattr(mesure, "EFFECTIF_MINIMAL", 10)
-    # 12 lignes, mais 9 mesurés une fois les 9 exclus : sous le seuil de 10.
-    texte = mesure.verifier_perimetre("Rural_or_urban_area")
-    assert texte.startswith("abstention") and "9 patients mesurés" in texte
-    monkeypatch.setattr(mesure, "EFFECTIF_MINIMAL", 9)
-    assert mesure.verifier_perimetre("Rural_or_urban_area") == 9
+    assert mesure.verifier_perimetre("Rural_or_urban_area") == 12
 
 
-def test_9_est_une_vraie_valeur_ailleurs(tableau):
-    # Age, un mois et un dosage : 9 n'y est ni exclu ni signalé.
+def test_9_est_signale_sauf_pour_age(tableau):
     tableau.loc[0, "Age"] = 9
-    tableau.loc[1, "Blood_Month_sample"] = 9
-    tableau.loc[2, "Act_d_1"] = 9
-    # Treatment_of_athsma : sens du 9 non confirmé, donc hors de la liste.
-    tableau.loc[3, "Treatment_of_athsma"] = "9"
-    for colonne in ("Age", "Blood_Month_sample", "Act_d_1", "Treatment_of_athsma"):
-        assert mesure.valeurs_speciales(colonne)[1] == 0
+    assert mesure.valeurs_speciales("Age")[1] == 0
+    assert mesure.effectif_mesure("Age") == 12
+
+    for colonne in ("Blood_Month_sample", "Act_d_1", "Treatment_of_athsma"):
+        valeur = "9" if str(tableau[colonne].dtype) in ("string", "str", "object") else 9
+        tableau.loc[0, colonne] = valeur
+        assert mesure.valeurs_speciales(colonne)[1] >= 1
         assert mesure.effectif_mesure(colonne) == 12
-    assert "Treatment_of_athsma" not in mesure.COLONNES_9_NON_RENSEIGNE
+
+    assert mesure.COLONNES_9_NON_RENSEIGNE == ()
+
 
 
 def test_est_clinique(tableau):

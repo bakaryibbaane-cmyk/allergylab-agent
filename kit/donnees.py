@@ -7,6 +7,7 @@ comblée. Ce que les valeurs veulent dire reste à la charge de l'équipe.
 """
 
 from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 import pandas as pd
@@ -22,6 +23,10 @@ EXEMPLE = RACINE / "kit" / "exemple" / "mini.csv"
 # Le fichier que lit charger() appelé sans argument. `uv run kit evaluer
 # --exemple` le remplace un moment par la table inventée (voir utiliser).
 en_cours = FICHIER
+
+# Contexte isolé par exécution : le CSV actif n'est jamais écrit dans le fichier officiel.
+_tableau_actif = ContextVar('allergylab_tableau_actif', default=None)
+_dictionnaire_actif = ContextVar('allergylab_dictionnaire_actif', default=None)
 
 # Les quinze premières colonnes forment le bloc clinique ; toutes les
 # suivantes forment le bloc dosage.
@@ -49,6 +54,43 @@ def utiliser(chemin):
         en_cours = avant
 
 
+@contextmanager
+def utiliser_tableau(tableau, dictionnaire=None):
+    """Expose temporairement un DataFrame aux outils de l'agent, sans changer le CSV officiel.
+
+    Le contexte est isolé par exécution et restauré même en cas d'erreur.
+    Le dictionnaire est limité aux colonnes connues réellement présentes.
+    """
+    import pandas as pd
+
+    if not isinstance(tableau, pd.DataFrame):
+        raise TypeError("Le jeu actif doit être un DataFrame pandas.")
+    table = tableau.copy(deep=True)
+    if dictionnaire is None:
+        base = colonnes()
+        base = base[base["colonne"].isin(table.columns)].copy()
+        if COLONNE_PUCE in table.columns:
+            for nom in [c for c in base.columns if c.startswith("puce_")]:
+                puce = nom.removeprefix("puce_")
+                sous_groupe = table.loc[table[COLONNE_PUCE].astype(str) == puce]
+                base[nom] = [
+                    bool(not sous_groupe.empty and c in sous_groupe.columns and sous_groupe[c].notna().any())
+                    for c in base["colonne"]
+                ]
+        dictionnaire = base.reset_index(drop=True)
+    else:
+        dictionnaire = dictionnaire.copy(deep=True)
+        dictionnaire = dictionnaire[dictionnaire["colonne"].isin(table.columns)].reset_index(drop=True)
+
+    token_table = _tableau_actif.set(table)
+    token_dict = _dictionnaire_actif.set(dictionnaire)
+    try:
+        yield
+    finally:
+        _dictionnaire_actif.reset(token_dict)
+        _tableau_actif.reset(token_table)
+
+
 def charger(chemin=None):
     """Rend le tableau complet, une colonne par colonne du fichier.
 
@@ -62,6 +104,10 @@ def charger(chemin=None):
     - bloc clinique : une colonne dont une cellule contient une virgule ou
       une lettre reste en texte, telle quelle ; les autres sont des nombres.
     """
+    actif = _tableau_actif.get()
+    if chemin is None and actif is not None:
+        return actif.copy(deep=True)
+
     # Tout est d'abord lu en texte, pour décider ensuite colonne par colonne.
     # keep_default_na=False : un texte comme « NA » reste un texte.
     tableau = pd.read_csv(
@@ -97,6 +143,9 @@ def colonnes(chemin=DICTIONNAIRE):
     puce, vraie si la colonne est renseignée pour au moins un patient de
     cette puce.
     """
+    actif = _dictionnaire_actif.get()
+    if chemin == DICTIONNAIRE and actif is not None:
+        return actif.copy(deep=True)
     return pd.read_csv(
         chemin,
         encoding="utf-8",

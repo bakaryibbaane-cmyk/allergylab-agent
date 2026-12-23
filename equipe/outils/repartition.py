@@ -2,10 +2,9 @@
 
 Une colonne clinique comme Rural_or_urban_area (0 = rural, 1 = urbain...) est un
 code : ni proportion de « positifs », ni moyenne n'ont de sens. On rend
-l'effectif et le pourcentage de chaque code, sur les patients renseignés. Les 9
-des colonnes listées dans mesure.py (rapprochement par libellé, un seul solide)
-sont déjà exclus. Aucun recodage, un texte
-rendu, jamais le tableau. Signé : équipe 5.
+l'effectif et le pourcentage de chaque code, sur les patients renseignés.
+Les codes -1 et 9 sont conservés et signalés sans recodage. Aucun recodage,
+un texte rendu, jamais le tableau. Signé : équipe 5.
 """
 
 from smolagents import tool
@@ -17,8 +16,13 @@ NB_CODES_MAX = 20
 
 
 def _fr(nombre):
-    """Un pourcentage à une décimale, à la française : 38,5."""
+    """Un pourcentage à une décimale, à la française."""
     return f"{nombre:.1f}".replace(".", ",")
+
+
+def _fr_precis(nombre):
+    """Un taux de renseignement à deux décimales, à la française."""
+    return f"{nombre:.2f}".replace(".", ",")
 
 
 def _entier(nombre):
@@ -54,7 +58,7 @@ def repartition_categories(colonne: str, puce: str | None = None) -> str:
     if not mesuree:
         return f"abstention : la colonne {colonne!r} n'est mesurée par aucune puce de {cadre}."
 
-    # Les 9 = non renseigné sont déjà vides ici ; les autres codes restent tels quels.
+    # Les codes -1 et 9 restent des modalités observées, conformément à la soutenance.
     renseignes = valeurs.dropna()
     effectif = len(renseignes)
     if effectif < mesure.EFFECTIF_MINIMAL:
@@ -70,11 +74,11 @@ def repartition_categories(colonne: str, puce: str | None = None) -> str:
     )
     texte = (
         f"{mesure.prefixe(colonne, puce)}Répartition de {colonne!r} ({cadre}) sur {_entier(effectif)} patients renseignés "
-        f"(taux de renseignement {_fr(100 * taux)} %) : {codes}."
+        f"(taux de renseignement {_fr_precis(100 * taux)} %) : {codes}."
     )
-    neuf = mesure.valeurs_speciales(colonne, puce)[1]
-    if neuf:
-        texte += f" Hors {_entier(neuf)} valeurs 9 traitées comme non renseignées (sens non confirmé), exclues."
+    moins_un, neuf = mesure.valeurs_speciales(colonne, puce)
+    if moins_un or neuf:
+        texte += f" Codes ambigus signalés : -1 = {_entier(moins_un)} ; 9 = {_entier(neuf)} (comptés, non recodés)."
     if taux < mesure.TAUX_RENSEIGNEMENT_MINIMAL:
         texte += (
             f" Attention : renseignée pour {round(100 * taux)} % des patients seulement, "

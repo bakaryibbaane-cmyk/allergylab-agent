@@ -66,9 +66,10 @@ def proportion_positifs(colonne: str, puce: str | None = None) -> str:
         f"{_entier(positifs)} positifs sur {_entier(garde)} mesurés "
         f"pour {colonne!r} ({mesure.perimetre(colonne, puce)}), positif = valeur > 0."
     )
-    if moins_un:
+    neuf = mesure.valeurs_speciales(colonne, puce)[1]
+    if moins_un or neuf:
         texte += (
-            f" Attention : {moins_un} valeurs -1 sont dans ces patients mesurés, "
-            "leur sens n'est pas confirmé, elles n'ont pas été recodées."
+            f" Attention : {moins_un} valeurs -1 et {neuf} valeurs 9 sont dans ces patients mesurés ; "
+            "leur sens n'est pas confirmé, elles sont comptées et non recodées."
         )
     return texte

@@ -70,6 +70,7 @@ def agregat_dosages(mesure: str, puce: str | None = None) -> str:
     total = sum(r[0] for r in resultats.values())
     denominateur = sum(r[1] for r in resultats.values())
     moins_un = sum(r[2] for r in resultats.values())
+    neuf = sum(int((cadre == 9).sum().sum()) for cadre in par_puce.values())
 
     if mesure == "patients_tous_zero":
         sujet, unite = "patients dont tous les dosages mesurés sont à zéro", "patients ayant au moins un dosage mesuré"
@@ -93,9 +94,9 @@ def agregat_dosages(mesure: str, puce: str | None = None) -> str:
     if puce is None:
         detail = " ; ".join(f"{nom} : {communs.entier(r[0])} sur {communs.entier(r[1])}" for nom, r in resultats.items())
         texte += f"\nPar puce : {detail}."
-    if mesure == "cellules_negatives" and moins_un:
+    if moins_un or neuf:
         texte += (
-            f"\nDont {communs.entier(moins_un)} valeurs -1 : comptées comme négatives, "
-            "leur sens n'est pas confirmé, elles n'ont pas été recodées."
+            f"\nCodes ambigus signalés dans les dosages : -1 = {communs.entier(moins_un)} ; "
+            f"9 = {communs.entier(neuf)} (comptés, non recodés ; sens non confirmé)."
         )
     return texte

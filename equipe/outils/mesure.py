@@ -10,6 +10,8 @@ abstention, jamais la colonne « la plus proche ».
 Signé : équipe 5.
 """
 
+import re
+
 from kit import donnees
 
 # Sous 30 patients mesurés, une proportion est trop instable : à 50 %, son
@@ -22,30 +24,20 @@ EFFECTIF_MINIMAL = 30
 # présenter ce chiffre comme celui de tout le périmètre.
 TAUX_RENSEIGNEMENT_MINIMAL = 0.5
 
-# Colonnes cliniques codées dont le 9 est traité comme « non renseigné ». Le
-# dictionnaire officiel (donnees/acc-dictionnaire-final.xls) ne contient aucun
-# nom de colonne du fichier : les rapprochements se font par libellé.
-# - Rural_or_urban_area (« Type d'habitat », 9 = « Non renseigné ») : solide.
-# - Skin_Symptoms, Age_of_onsets, Treatment_of_rhinitis : rapprochement par
-#   libellé non confirmé. Pour Skin_Symptoms, le dictionnaire dit « sans objet »
-#   (même effet sur le dénominateur).
-# Dans ces colonnes, un 9 n'est pas une mesure : il est exclu de l'effectif
-# mesuré (donc du dénominateur et des moyennes) et compté à part. Ailleurs, 9
-# est une vraie valeur (Age, Blood_Month_sample, dosages) : on n'y touche pas.
-# Treatment_of_athsma et Treatment_of_atopic_dematitis ont aussi des 9, mais
-# leur sens n'est pas confirmé : elles ne sont pas dans la liste.
-COLONNES_9_NON_RENSEIGNE = (
-    "Rural_or_urban_area",
-    "Skin_Symptoms",
-    "Age_of_onsets",
-    "Treatment_of_rhinitis",
-)
+# Conformément à la soutenance (diapositive 3), aucun code 9 n'est recodé
+# en valeur manquante : son sens n'est pas confirmé. Il est compté et signalé,
+# comme -1. La liste reste vide pour préserver les imports historiques.
+COLONNES_9_NON_RENSEIGNE = ()
 
 
 def _est_valeur(valeurs, special):
     """Cases égales à special. Les colonnes en nombres se comparent au nombre,
     celles restées en texte (« 9 », « 1, 3 ») à leur écriture."""
-    return (valeurs == special) | (valeurs.astype(str).str.strip() == str(special))
+    texte = valeurs.astype("string").str.strip()
+    # Les colonnes cliniques peuvent contenir plusieurs codes dans une cellule
+    # (« 1, 9 »). On compte le code comme jeton, sans confondre 1 et 10 ni 9 et 19.
+    motif = rf"(?<![\w.]){re.escape(str(special))}(?:\.0)?(?![\w.])"
+    return (valeurs == special) | texte.str.contains(motif, regex=True, na=False)
 
 
 def est_clinique(colonne):
@@ -85,14 +77,11 @@ def _lire(colonne, puce):
 
     La raison vaut None quand la colonne et la puce existent. « Mesurée »
     vient du dictionnaire des colonnes : vraie si au moins une puce du
-    périmètre la renseigne. Dans COLONNES_9_NON_RENSEIGNE, les 9 sont
-    rendus vides : un patient « non renseigné » n'est pas mesuré.
+    périmètre la renseigne. Les codes -1 et 9 restent des valeurs observées.
     """
     valeurs, mesurantes, raison = _brut(colonne, puce)
     if raison:
         return None, False, raison
-    if colonne in COLONNES_9_NON_RENSEIGNE:
-        valeurs = valeurs.mask(_est_valeur(valeurs, 9))
     return valeurs, bool(mesurantes), None
 
 
@@ -130,21 +119,17 @@ def effectif_mesure(colonne, puce=None):
 
 
 def valeurs_speciales(colonne, puce=None):
-    """Rend [nombre de valeurs -1, nombre de valeurs 9 exclues] de la colonne.
+    """Rend [nombre de valeurs -1, nombre de valeurs 9] de la colonne.
 
-    Le sens de -1 n'est pas confirmé : on le compte pour le signaler, on ne
-    le recode pas et on ne l'exclut pas. Les 9 ne sont comptés que dans
-    COLONNES_9_NON_RENSEIGNE, où ils sont exclus ; ailleurs, 9 est une
-    valeur ordinaire et le second nombre vaut 0. Une colonne inconnue donne
-    [0, 0] ; c'est verifier_perimetre qui la refuse.
+    Les deux codes sont comptés, signalés et conservés sans recodage.
+    Une colonne inconnue donne [0, 0] ; verifier_perimetre la refuse.
     """
     valeurs, _, raison = _lire(colonne, puce)
     if raison:
         return [0, 0]
     moins_un = int(_est_valeur(valeurs, -1).sum())
-    neuf = 0
-    if colonne in COLONNES_9_NON_RENSEIGNE:
-        neuf = int(_est_valeur(_brut(colonne, puce)[0], 9).sum())
+    # Dans Age, 9 est un âge réel documenté, pas un code particulier.
+    neuf = 0 if colonne == "Age" else int(_est_valeur(valeurs, 9).sum())
     return [moins_un, neuf]
 
 

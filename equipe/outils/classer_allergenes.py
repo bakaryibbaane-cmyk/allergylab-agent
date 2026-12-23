@@ -43,6 +43,7 @@ def classer_allergenes(critere: str, seuil: float, inclusif: bool, rang_max: int
     lignes = []  # (colonne, positifs, mesurés)
     ecartees = 0
     moins_un = 0
+    neuf = 0
     with communs.table_en_memoire():
         for colonne in communs.dosages():
             # Même garde que partout : colonne non mesurée, moins de 30 patients
@@ -55,7 +56,9 @@ def classer_allergenes(critere: str, seuil: float, inclusif: bool, rang_max: int
             nombres = pd.to_numeric(valeurs.dropna(), errors="coerce")
             positifs = int((nombres >= seuil).sum() if inclusif else (nombres > seuil).sum())
             lignes.append((colonne, positifs, garde))
-            moins_un += mesure.valeurs_speciales(colonne, puce)[0]
+            codes_moins_un, codes_neuf = mesure.valeurs_speciales(colonne, puce)
+            moins_un += codes_moins_un
+            neuf += codes_neuf
     if not lignes:
         return "abstention : aucune colonne de dosage n'a assez de patients mesurés dans ce périmètre."
 
@@ -93,6 +96,6 @@ def classer_allergenes(critere: str, seuil: float, inclusif: bool, rang_max: int
         texte += f"\nAttention, {' ; '.join(notes)}."
     if ecartees:
         texte += f"\n{ecartees} colonnes écartées (non mesurées ici, moins de 30 patients mesurés ou moins de 50 % de renseignement)."
-    if moins_un:
-        texte += f" {moins_un} valeurs -1 dans les colonnes classées, comparées comme le nombre -1, non recodées (sens non confirmé)."
+    if moins_un or neuf:
+        texte += f" Codes ambigus dans les colonnes classées : -1 = {moins_un}, 9 = {neuf} ; comptés et signalés, non recodés."
     return texte

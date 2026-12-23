@@ -72,7 +72,7 @@ def test_moins_un_signales(tableau, monkeypatch):
     table.loc[0, "Act_d_1"] = -1.0
     monkeypatch.setattr(mesure.donnees, "charger", lambda: table)
     texte = outil.proportion_avec_filtre("Act_d_1", 0, "Age", ">=", 0)
-    assert "valeurs -1" in texte and "pas été recodées" in texte
+    assert "valeurs -1" in texte and "sans recodage" in texte
 
 
 def test_le_fichier_est_restitue(tableau):

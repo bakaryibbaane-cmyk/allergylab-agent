@@ -8,7 +8,7 @@ from equipe.outils import decoder
     [
         ("Gender", "1", "1 = masculin"),
         ("Gender", "0", "0 = féminin"),
-        ("Rural_or_urban_area", "9", "9 = non renseigné"),
+        ("Rural_or_urban_area", "9", "sens non confirmé"),
         ("Rural_or_urban_area", "0", "0 = rural"),
         ("Rural_or_urban_area", "1", "1 = urbain"),
     ],
@@ -42,8 +42,9 @@ def test_decoder_code_numerique_decimal():
     assert "1 = masculin" in texte
 
 
-def test_decoder_9_rural_documente():
-    assert "9 = non renseigné (dictionnaire)" in decoder.decoder("Rural_or_urban_area", "9")
+def test_decoder_9_rural_non_confirme():
+    assert "sens non confirmé" in decoder.decoder("Rural_or_urban_area", "9")
+    assert "non renseigné" not in decoder.decoder("Rural_or_urban_area", "9")
 
 
 @pytest.mark.parametrize(

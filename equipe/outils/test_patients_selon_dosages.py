@@ -165,15 +165,15 @@ def test_codes_exclus_ecartent_le_patient_meme_avec_le_code_cherche(tableau):
     assert "cellule portant un des codes 3 écartée (1 patients)" in texte
 
 
-def test_neuf_de_la_liste_de_mesure_est_non_renseigne_et_part_du_denominateur(tableau, monkeypatch):
-    # Treatment_of_rhinitis est dans COLONNES_9_NON_RENSEIGNE : son 9 vaut « vide » et le patient est écarté, comme les vides.
+def test_code_9_reste_une_modalite_et_n_est_pas_recode_en_vide(tableau, monkeypatch):
+    # Le code 9 reste une valeur renseignée ; il ne devient pas une cellule vide.
     table = _modifie(monkeypatch, tableau, 0, "Treatment_of_rhinitis", "9")
     texte = outil("toutes", 0.35, "au_moins_un_positif", filtre_colonne="Treatment_of_rhinitis", filtre_codes="0 1 2")
     codes = table["Treatment_of_rhinitis"].astype(str).map(lambda c: [j for j in re.split(r"[,\s]+", c.strip()) if j])
     garde = codes.map(lambda liste: any(j in liste for j in ("0", "1", "2")))
     garde[0] = False
     assert _lire(texte) == _attendu(table, "au_moins_un_positif", 0.35, garde=garde)
-    assert "1 patients évalués à cellule vide écartés" in texte
+    assert "0 patients évalués à cellule vide écartés" in texte
 
 
 def test_part_des_patients_qui_verifient_la_regle_et_portent_le_filtre(tableau):
@@ -193,7 +193,7 @@ def test_moins_un_compte_signale_et_jamais_recode(tableau, monkeypatch):
     monkeypatch.setattr(mesure.donnees, "charger", lambda: table)
     texte = outil("toutes", 0.35, "aucun_positif")
     assert _lire(texte) == _attendu(table, "aucun_positif", 0.35)
-    assert "1 valeurs -1" in texte and "pas été recodées" in texte
+    assert "Codes ambigus parmi ces patients : -1 = 1" in texte and "sans recodage" in texte
 
 
 def test_abstentions_de_seuil(tableau, monkeypatch):

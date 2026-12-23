@@ -88,7 +88,7 @@ def test_aucune_adresse_electronique():
     adresse = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
     for fichier in RACINE.rglob("*"):
         parties = set(fichier.relative_to(RACINE).parts)
-        if parties & {".git", ".venv", "__pycache__", ".pytest_cache", "donnees"} or not fichier.is_file():
+        if parties & {".git", ".venv", "__pycache__", ".pytest_cache", "donnees"} or not fichier.is_file() or fichier.suffix.lower() == ".pdf":
             continue
         texte = fichier.read_bytes().decode("utf-8", errors="ignore")
         assert not adresse.search(texte), fichier

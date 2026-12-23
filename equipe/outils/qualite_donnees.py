@@ -3,12 +3,7 @@
 Il décrit, il ne modifie rien. Il sépare trois sortes de cellules vides ou particulières :
 - colonne non mesurée par la puce (vide structurel : ce n'est pas un patient qui n'a pas répondu) ;
 - cellule vide dans une colonne mesurée (donnée réellement absente) ;
-- valeurs -1 (partout) et 9 (dosages), comptées et signalées, jamais exclues ni recodées.
-
-Seule exception : le 9 des colonnes de COLONNES_9_NON_RENSEIGNE (equipe/outils/mesure.py),
-traité comme non renseigné et donc retiré des cellules exploitables, comme le font
-les autres outils de l'équipe. Pour toutes sauf Rural_or_urban_area, ce sens n'est pas
-confirmé par le dictionnaire.
+- valeurs -1 et 9, comptées et signalées, jamais exclues ni recodées.
 Il ne dit jamais qu'une variable est « valide » pour une étude : il donne des indicateurs.
 Repris d'une version du binôme, adapté à la règle de l'équipe. Signé : équipe 5.
 """
@@ -22,20 +17,18 @@ NB_PLUS_INCOMPLETES = 5
 
 
 def effectifs(serie, colonne, bloc):
-    """Rend (non vides, vides, codes -1, codes 9 exclus, codes 9 signalés).
+    """Rend (non vides, vides, codes -1, emplacement historique 9 exclus=0, codes 9 signalés).
 
-    Les -1 sont comptés dans tous les blocs, jamais exclus. Les 9 d'un dosage
-    sont comptés mais restent des valeurs. Les 9 de COLONNES_9_NON_RENSEIGNE
-    sont comptés et exclus. Ailleurs, 9 est une valeur ordinaire.
+    Les codes -1 et 9 sont comptés dans tous les blocs, jamais exclus ni recodés.
     """
     renseignees = int(serie.notna().sum())
     vides = len(serie) - renseignees
     texte = serie.astype("string").str.strip()
 
-    moins_un = int(texte.isin(["-1", "-1.0"]).sum())
-    neuf = int(texte.isin(["9", "9.0"]).sum())
-    neuf_exclus = neuf if colonne in COLONNES_9_NON_RENSEIGNE else 0
-    neuf_signales = neuf if bloc == "dosage" else 0
+    moins_un = int(texte.str.contains(r"(?<![\w.])-1(?:\.0)?(?![\w.])", regex=True, na=False).sum())
+    neuf = int(texte.str.contains(r"(?<![\w.])9(?:\.0)?(?![\w.])", regex=True, na=False).sum())
+    neuf_exclus = 0
+    neuf_signales = neuf
     return renseignees, vides, moins_un, neuf_exclus, neuf_signales
 
 
@@ -64,22 +57,16 @@ def qualite_donnees(colonne: str, puce: str) -> str:
             "Les cellules vides sont structurelles, pas des réponses manquantes."
         )
     renseignees, vides, moins_un, neuf_exclus, neuf_signales = effectifs(tableau[colonne], colonne, bloc)
-    reelles = renseignees - neuf_exclus
-    taux = round(100 * reelles / len(tableau), 1) if len(tableau) else 0.0
+    reelles = renseignees
+    taux = 100 * reelles / len(tableau) if len(tableau) else 0.0
     texte = (
         f"{colonne} ({bloc}), {len(tableau)} patients ({puce}) : "
-        f"{reelles} cellules exploitables ({taux} %), {vides} cellules vides."
+        f"{reelles} cellules renseignées ({taux:.2f} %), {vides} cellules vides."
     )
     if moins_un:
         texte += f" Valeurs -1 : {moins_un} (comptées, ni exclues ni recodées, sens non confirmé)."
     if neuf_signales:
         texte += f" Valeurs 9 : {neuf_signales} (comptées, non exclues)."
-    if neuf_exclus:
-        if colonne == "Rural_or_urban_area":
-            sens = "non renseigné selon le dictionnaire"
-        else:
-            sens = "traité comme non renseigné (sens non confirmé)"
-        texte += f" Parmi les non vides, {neuf_exclus} sont au code 9 ({sens}) et sont exclues."
     return texte
 
 
@@ -94,7 +81,7 @@ def resume(tableau, dico, puce):
     ligne = ", ".join(f"{c} ({taux[c]:.1f} %)" for c in incompletes) or "aucune, toutes sont complètes"
     texte = (
         f"{len(tableau)} patients ({puce}). Colonnes cliniques les moins réellement renseignées "
-        f"(cellules vides et 9 traités comme non renseignés exclus, sens non confirmé sauf Rural_or_urban_area) : {ligne}."
+        f"(cellules vides exclues du taux, codes -1 et 9 conservés et signalés ; sens non confirmé) : {ligne}."
     )
     if puce != "toutes":
         mesurees = int(dico[f"puce_{puce}"].sum())

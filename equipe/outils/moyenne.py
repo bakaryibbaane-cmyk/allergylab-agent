@@ -36,17 +36,16 @@ def moyenne_colonne(colonne: str, puce: str | None = None) -> str:
     if nombres.isna().any():
         return f"abstention : la colonne {colonne!r} contient des valeurs non numériques, une moyenne n'a pas de sens."
 
-    # Colonnes de dosage seulement : 9 y est une vraie valeur, pas signalée.
-    # -1 : sens non confirmé, signalé mais laissé dans la moyenne.
-    moins_un = mesure.valeurs_speciales(colonne, puce)[0]
+    # Les codes ambigus sont conservés dans le calcul et signalés séparément.
+    moins_un, neuf = mesure.valeurs_speciales(colonne, puce)
     # 4 décimales : une moyenne déjà arrondie à 2 se ré-arrondit mal (26,8499 -> 26,85 -> 26,9).
     texte = (
         f"{mesure.prefixe(colonne, puce)}Moyenne de {colonne!r} ({mesure.perimetre(colonne, puce)}) : "
         f"{nombres.mean():.4f} sur {garde} patients mesurés."
     )
-    if moins_un:
+    if moins_un or neuf:
         texte += (
-            f" Attention : {moins_un} valeurs -1 sont comptées dans cette moyenne, "
-            "leur sens n'est pas confirmé, elles n'ont pas été recodées."
+            f" Attention : {moins_un} valeurs -1 et {neuf} valeurs 9 sont comptées dans cette moyenne ; "
+            "leur sens n'est pas confirmé, elles ne sont pas recodées."
         )
     return texte

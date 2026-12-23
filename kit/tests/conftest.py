@@ -11,6 +11,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import types
 
 import httpx
 import httpx2
@@ -156,7 +157,10 @@ def faux_modele(monkeypatch):
     monkeypatch.setattr(socket.socket, "connect", refuser_le_reseau)
     monkeypatch.setattr(httpx.Client, "send", lambda client, requete, **_: faux.envoyer(client, requete))
     monkeypatch.setattr(httpx2.Client, "send", lambda client, requete, **_: faux.envoyer(client, requete))
-    monkeypatch.setattr(modele.time, "sleep", faux.attentes.append)
+    # On ne remplace pas time.sleep pour toute la machine : subprocess.run(..., timeout=) attend git
+    # par petites pauses avec time.sleep, et ces pauses se retrouvaient comptées comme des nouvelles
+    # tentatives (échecs intermittents, surtout sous Linux). Seul le module modele reçoit une horloge factice.
+    monkeypatch.setattr(modele, "time", types.SimpleNamespace(sleep=faux.attentes.append))
     modele.journal_neuf()
     return faux
 

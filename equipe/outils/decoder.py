@@ -1,11 +1,9 @@
 """Outil : dit ce que veut dire un code du dictionnaire officiel pour une colonne clinique.
 
-Pourquoi un outil : le modèle ne doit jamais deviner le sens d'un code (1 = rural ou
-urbain ?). La table ci-dessous vient du dictionnaire officiel. Le 9 n'est solide que pour
-Rural_or_urban_area (« non renseigné » au dictionnaire) ; le 9 des autres colonnes cliniques
-et le code 10 de General_cofactors restent non confirmés : l'outil le dit, il ne les interprète pas.
-Un code absent de la table (le -1 par exemple) est signalé comme « non documenté » : l'agent
-doit alors s'abstenir, pas inventer.
+Pourquoi un outil : le modèle ne doit jamais deviner le sens d'un code. Conformément à la
+soutenance, le sens de -1 et 9 n'est pas confirmé dans la méthodologie : l'outil les signale
+comme non confirmés et ne les interprète pas. Les autres codes ne sont rendus que lorsqu'ils
+sont explicitement documentés ci-dessous.
 
 Les colonnes de traitement et de cofacteurs peuvent contenir plusieurs codes à la fois
 (par exemple "1,3" ou "2, 3") : l'outil les sépare et décode chacun.
@@ -19,7 +17,7 @@ from smolagents import tool
 NON_CONFIRME = "sens non confirmé (rapprochement colonne/dictionnaire par libellé)"
 CODES = {
     "Gender": {"1": "masculin", "0": "féminin"},
-    "Rural_or_urban_area": {"9": "non renseigné (dictionnaire)", "0": "rural", "1": "urbain"},
+    "Rural_or_urban_area": {"9": NON_CONFIRME, "0": "rural", "1": "urbain"},
     "Treatment_of_atopic_dematitis": {
         "9": NON_CONFIRME,
         "0": "pas de traitement",

@@ -55,7 +55,7 @@ def proportion_avec_filtre(
                 return garde
         dosage, _, _ = mesure._lire(colonne, puce)
         filtre, _, _ = mesure._lire(filtre_colonne, puce)
-        moins_un = mesure.valeurs_speciales(colonne, puce)[0]
+        moins_un, neuf = mesure.valeurs_speciales(colonne, puce)
         cadre = mesure.perimetre(colonne, puce)
 
     # Un patient compte s'il a le filtre ET le dosage renseignés (index communs).
@@ -79,9 +79,9 @@ def proportion_avec_filtre(
         f"Filtre : {filtre_colonne!r} {en_mots} {communs.valeur_texte(valeur)} ({operateur}), dénominateur = patients "
         f"qui vérifient le filtre et dont {colonne!r} est mesuré ; {communs.entier(sans_dosage)} patients du filtre exclus faute de mesure."
     )
-    if moins_un:
+    if moins_un or neuf:
         texte += (
-            f"\nAttention : {moins_un} valeurs -1 dans les mesures de {colonne!r} du périmètre, comparées comme le nombre -1, "
-            "leur sens n'est pas confirmé, elles n'ont pas été recodées."
+            f"\nAttention : {moins_un} valeurs -1 et {neuf} valeurs 9 dans les mesures de {colonne!r} du périmètre ; "
+            "codes comptés et signalés, sans recodage ; sens non confirmé."
         )
     return texte

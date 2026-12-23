@@ -78,7 +78,7 @@ def test_valeurs_moins_un_signalees(tableau, monkeypatch):
     table.loc[0, "Act_d_1"] = -1.0
     monkeypatch.setattr(mesure.donnees, "charger", lambda: table)
     texte = outil.classer_allergenes("taux", 0, False)
-    assert "valeurs -1" in texte and "non recodées" in texte
+    assert "Codes ambigus dans les colonnes classées : -1 =" in texte and "non recodés" in texte
 
 
 def test_effectif_sous_le_seuil_partout(tableau, monkeypatch):

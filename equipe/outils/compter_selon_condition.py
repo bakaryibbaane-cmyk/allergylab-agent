@@ -51,7 +51,7 @@ def compter_selon_condition(colonne: str, operateur: str, valeur: float, puce: s
         nombres = pd.to_numeric(valeurs.dropna(), errors="coerce")
         if nombres.isna().any():
             return f"abstention : la colonne {colonne!r} contient des valeurs non numériques."
-        moins_un = mesure.valeurs_speciales(colonne, puce)[0]
+        moins_un, neuf = mesure.valeurs_speciales(colonne, puce)
         cadre = mesure.perimetre(colonne, puce)
         prefixe = mesure.prefixe(colonne, puce)
 
@@ -61,9 +61,9 @@ def compter_selon_condition(colonne: str, operateur: str, valeur: float, puce: s
         f"({communs.fr(100 * retenus / garde)} %) ont {colonne!r} {en_mots} {communs.valeur_texte(valeur)} "
         f"({operateur}) ; dénominateur = patients mesurés ({cadre}), cellules vides exclues."
     )
-    if moins_un:
+    if moins_un or neuf:
         texte += (
-            f" Attention : {moins_un} valeurs -1 sont dans ces patients mesurés, comparées comme le nombre -1 ; "
-            "leur sens n'est pas confirmé, elles n'ont pas été recodées."
+            f" Attention : {moins_un} valeurs -1 et {neuf} valeurs 9 dans les patients mesurés ; "
+            "codes comptés et signalés, sans recodage ; sens non confirmé."
         )
     return texte

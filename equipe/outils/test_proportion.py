@@ -52,7 +52,7 @@ def test_valeurs_speciales_signalees_sans_recodage(tableau, monkeypatch):
     monkeypatch.setattr(mesure, "EFFECTIF_MINIMAL", 3)
     tableau.loc[1, "Act_d_1"] = -1  # patient ISAC_V1
     texte = proportion.proportion_positifs("Act_d_1")
-    assert "1 valeurs -1" in texte and "pas été recodées" in texte
+    assert "1 valeurs -1" in texte and "non recodées" in texte
     # Ni recodée ni exclue : -1 n'est pas > 0, mais reste dans les 12 mesurés.
     assert "5 positifs sur 12 mesurés" in texte
 
@@ -71,13 +71,13 @@ def test_colonne_clinique_abstention(tableau, monkeypatch):
         assert "répartition par catégorie" in texte
 
 
-def test_9_dans_un_dosage_ni_exclu_ni_signale(tableau, monkeypatch):
+def test_9_dans_un_dosage_est_signale_et_conserve(tableau, monkeypatch):
     monkeypatch.setattr(mesure, "EFFECTIF_MINIMAL", 3)
-    tableau.loc[1, "Act_d_1"] = 9  # patient ISAC_V1 (0 avant), une vraie valeur de dosage
+    tableau.loc[1, "Act_d_1"] = 9
     texte = proportion.proportion_positifs("Act_d_1")
-    # 9 > 0 : il compte parmi les positifs (6 au lieu de 5), sur 12 mesurés, sans signalement.
     assert "6 positifs sur 12 mesurés" in texte
-    assert "valeurs 9" not in texte
+    assert "1 valeurs 9" in texte
+    assert "non recodées" in texte
 
 
 def test_puce_non_precisee_perimetre_des_puces_qui_mesurent(tableau, monkeypatch):

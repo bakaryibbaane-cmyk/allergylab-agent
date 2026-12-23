@@ -17,9 +17,11 @@ import plotly.graph_objects as go
 import plotly.io as pio
 
 from kit.donnees import charger, colonnes as charger_dictionnaire
+from equipe.analyse.lecture_csv import lire as lire_csv_robuste
+from equipe.analyse.export_csv import csv_securise
 from equipe.analyse.phase2 import (
     descriptive_statistics, compare_groups, correlation_matrix,
-    data_quality, numeric_columns
+    correlation_pairs, data_quality, numeric_columns, quantitative_columns, special_code_counts
 )
 # ml_exploratoire a besoin de scikit-learn : on ne l'importe qu'à l'usage, pour que le reste de l'interface se lance sans.
 def _ml(nom, *args):
@@ -175,25 +177,9 @@ COLONNES_REQUISES = ["Chip_Type", "Patient_ID"]
 
 @st.cache_data(show_spinner="Lecture du CSV…", max_entries=2)
 def lire_csv(raw_csv):
-    """Lit un CSV en essayant plusieurs séparateurs et encodages. Même résultat qu'avant, mis en cache
-    pour ne pas relire le fichier à chaque interaction. Rend (tableau, séparateur, encodage)."""
-    parsed_candidates = []
-    parsing_errors = []
-    for encoding in ("utf-8-sig", "cp1252", "latin1"):
-        for separator in (";", ",", "\\t", "|"):
-            try:
-                parsed = pd.read_csv(io.BytesIO(raw_csv), sep=separator, engine="python", encoding=encoding)
-                if len(parsed.columns) > 0 and len(parsed) > 0:
-                    parsed_candidates.append((parsed, separator, encoding))
-            except Exception as parse_error:
-                parsing_errors.append(f"{separator!r}/{encoding}: {parse_error}")
-    if not parsed_candidates:
-        raise ValueError(
-            "Impossible de lire ce CSV. Vérifiez les séparateurs, "
-            "les guillemets et la structure des lignes. "
-            + " | ".join(parsing_errors[:3])
-        )
-    return max(parsed_candidates, key=lambda item: (item[0].shape[1], item[0].shape[0]))
+    """Lit un CSV importé (voir equipe/analyse/lecture_csv.py) ; mis en cache pour ne pas le relire à chaque clic.
+    Rend (tableau, séparateur, encodage). Les colonnes connues du dictionnaire se lisent comme dans le kit."""
+    return lire_csv_robuste(raw_csv, get_dict())
 
 
 def colonnes_manquantes(tableau):
@@ -225,7 +211,9 @@ def page_dataset():
                 st.caption(f"Format détecté : séparateur {detected_separator!r} · encodage {detected_encoding}")
                 st.write("Aperçu du fichier :")
                 show_table(candidate.head(10), use_container_width=True)
-                st.caption(f"{len(candidate)} lignes · {len(candidate.columns)} colonnes")
+                st.caption(f"{len(candidate)} lignes · {len(candidate.columns)} colonnes · {len(numeric_columns(candidate))} numériques")
+                for avertissement in candidate.attrs.get("avertissements", []):
+                    st.info(avertissement)
 
                 manque = colonnes_manquantes(candidate)
                 if manque:
@@ -264,7 +252,7 @@ def calculs_du_jeu():
         "version": st.session_state["active_version"],
         "df": tableau,
         "dictionary": dico,
-        "num_cols": numeric_columns(tableau),
+        "num_cols": quantitative_columns(tableau, dico),
         "quality_df": data_quality(tableau, dico),
         "chip_counts": tableau["Chip_Type"].value_counts() if "Chip_Type" in tableau.columns else pd.Series(dtype=int),
         "n_patients": int(tableau["Patient_ID"].nunique()) if "Patient_ID" in tableau.columns else len(tableau),
@@ -419,8 +407,11 @@ if selected == "Accueil":
 
 elif selected == "Assistant IA":
     page_header("COPILOTE SCIENTIFIQUE", "Assistant AllergyLab", "Un espace de dialogue pour interroger le jeu de données et comprendre les résultats. Les calculs sont réalisés par les outils Python de l’agent, la réponse indique sa justification.")
-    if not dataset_officiel:
-        st.warning("Un CSV importé est actif dans les pages d’analyse, mais l’assistant interroge toujours le jeu officiel du dépôt. Ses réponses ne portent donc pas sur le fichier importé.")
+    # L'agent reçoit explicitement le même DataFrame que les autres pages.
+    # Les outils sont placés dans un contexte temporaire : aucun CSV du dépôt n'est remplacé.
+    bloque = False
+    st.caption(f"Jeu interrogé : **{nom_dataset}** · {len(df):,} lignes · {len(df.columns)} colonnes. "
+               "L'agent utilise les variables reconnues par le dictionnaire AllergyLab ; les colonnes inconnues ne sont pas interprétées.")
     suggestions = [
         "Combien de patients sont présents dans le dataset ?",
         "Quelle est la répartition des patients entre les trois puces ?",
@@ -431,7 +422,7 @@ elif selected == "Assistant IA":
     scols = st.columns(2)
     for i, q in enumerate(suggestions):
         # Un clic ne lance rien : il demande confirmation, car envoyer la question appelle le modèle (payant).
-        if scols[i % 2].button(q, key=f"suggest_{i}", width="stretch"):
+        if scols[i % 2].button(q, key=f"suggest_{i}", width="stretch", disabled=bloque):
             st.session_state["question_a_confirmer"] = q
     pending = None
     a_confirmer = st.session_state.get("question_a_confirmer")
@@ -452,7 +443,7 @@ elif selected == "Assistant IA":
             st.markdown(f"<div class='chat-user'>{escape(str(msg['content']))}</div>", unsafe_allow_html=True)
         else:
             st.markdown(f"<div class='chat-ai'><img alt='' src='data:image/svg+xml;base64,{LOGO_B64}'>{rendu_reponse(msg)}</div>", unsafe_allow_html=True)
-    question = st.chat_input("Écrivez votre question sur les données…")
+    question = st.chat_input("Écrivez votre question sur les données…", disabled=bloque)
     if question or pending:
         q = question or pending
         if question:
@@ -461,7 +452,7 @@ elif selected == "Assistant IA":
             brut = None
             try:
                 from equipe.agent import repondre
-                brut = repondre(q)  # la réponse brute, gardée telle quelle
+                brut = repondre(q, tableau_actif=df)  # même DataFrame que les autres pages, officiel ou importé
                 answer = str(brut)
             except Exception as e:
                 answer = (f"Je n’ai pas pu interroger l’agent : {e}\n\n"
@@ -488,16 +479,24 @@ elif selected == "Exploration":
     s=view[variable]
     a,b,c=st.columns(3)
     a.metric("Lignes",len(view)); b.metric("Valeurs renseignées",int(s.notna().sum())); c.metric("Valeurs absentes",int(s.isna().sum()))
-    if pd.api.types.is_numeric_dtype(s):
+    # Une variable clinique codée (Gender, Rural_or_urban_area...) contient des nombres mais ce sont des catégories :
+    # on montre ses effectifs par modalité, jamais une moyenne ni un histogramme de codes.
+    codee = variable not in num_cols and pd.api.types.is_numeric_dtype(s)
+    if pd.api.types.is_numeric_dtype(s) and not codee:
         show_chart(px.histogram(pd.DataFrame({"Valeur":s.dropna()}),x="Valeur",nbins=40,
                                      title=f"Distribution — {variable}"),use_container_width=True)
         st.write("Résumé rapide")
         show_table(s.describe().to_frame("Valeur").T,use_container_width=True)
-        st.write({"Code -1":int((s==-1).sum()),"Code 9":int((s==9).sum())})
+        st.write({"Valeurs égales à -1":int((s==-1).sum()),"Valeurs égales à 9":int((s==9).sum())})
+        st.caption("Les codes -1 et 9 sont signalés et comptés ; leur sens n’étant pas confirmé dans la méthodologie, ils ne sont pas recodés.")
     else:
+        if codee:
+            st.info("Variable clinique codée : les nombres sont des catégories (codes). Voici les effectifs par modalité ; "
+                    "les codes -1 et 9 sont signalés et comptés sans recodage. Aucune moyenne n’est calculée.")
+            s=s.astype("string")
         counts=s.astype("string").fillna("∅").value_counts().head(40)
         show_chart(px.bar(counts.rename_axis("Modalité").reset_index(name="Effectif"),
-                               x="Modalité",y="Effectif"),use_container_width=True)
+                               x="Modalité",y="Effectif",title=f"Effectifs par modalité — {variable}"),use_container_width=True)
     with st.expander("Voir un aperçu tabulaire (premières lignes)"):
         show_table(view[[variable]].head(100),use_container_width=True)
 
@@ -542,9 +541,11 @@ elif selected == "Questionnaire d’analyse":
                     show_table(corr,use_container_width=True); save_history(objective,{"variables":cols},corr.to_dict())
             elif objective=="PCA exploratoire":
                 cols=list(dict.fromkeys([variable]+variables))
-                coords,var,meta=pca_projection(df,cols,exclude_special)
-                show_chart(px.scatter(coords,x="PC1",y="PC2"),use_container_width=True)
-                st.write("Variance expliquée :",var); st.write(meta); save_history(objective,{"variables":cols},meta)
+                if len(cols)<2: st.warning("Sélectionnez au moins deux variables.")
+                else:
+                    coords,var,meta=pca_projection(df,cols,exclude_special)
+                    show_chart(px.scatter(coords,x="PC1",y="PC2"),use_container_width=True)
+                    st.write("Variance expliquée :",var); st.write(meta); save_history(objective,{"variables":cols},meta)
             elif objective=="Clustering exploratoire":
                 cols=list(dict.fromkeys([variable]+variables))
                 if len(cols)<2: st.warning("Sélectionnez au moins deux variables.")
@@ -577,7 +578,7 @@ elif selected == "Qualité des données":
     show_chart(px.bar(q.sort_values("completude_pct").head(35),x="completude_pct",y="colonne",
                            orientation="h",title="Variables les moins complètes"),use_container_width=True)
     show_table(q,use_container_width=True,hide_index=True)
-    st.download_button("Exporter le rapport qualité (CSV)",q.to_csv(index=False).encode("utf-8-sig"),
+    st.download_button("Exporter le rapport qualité (CSV)",csv_securise(q, index=False),
                        "allergylab_qualite_donnees.csv","text/csv")
 
 elif selected == "Statistiques":
@@ -621,7 +622,16 @@ elif selected == "Corrélations":
         show_chart(px.imshow(corr,text_auto=".2f",zmin=-1,zmax=1,color_continuous_scale="RdBu_r",
                                   title=f"Matrice {method.title()}"),use_container_width=True)
         show_table(corr,use_container_width=True)
-        st.download_button("Exporter la matrice CSV",corr.to_csv().encode("utf-8-sig"),
+        codes = [{"Variable": c, **special_code_counts(df[c])} for c in chosen]
+        st.caption("Codes -1 et 9 : décomptés et conservés dans les calculs, sans recodage ; leur sens n'est pas confirmé.")
+        show_table(pd.DataFrame(codes).rename(columns={"-1": "Code -1", "9": "Code 9"}), use_container_width=True, hide_index=True)
+        paires=correlation_pairs(df,chosen,method)
+        st.markdown("**Détail par paire** (effectif = patients ayant les deux valeurs)")
+        affichage=paires.rename(columns={"variable_a":"Variable A","variable_b":"Variable B","coefficient":"Coefficient","n":"Effectif","p":"p brute","p_ajustee_BH":"p ajustée (BH)"})
+        show_table(affichage.reindex(affichage["Coefficient"].abs().sort_values(ascending=False).index),use_container_width=True,hide_index=True)
+        st.caption("Une corrélation mesure une association, jamais une cause. "+("Kendall : pas de p-value affichée. " if method=="kendall" else "Avec de nombreuses paires, lisez la p ajustée (Benjamini-Hochberg) plutôt que la p brute. ")
+                   +"Les variables cliniques codées (sexe, habitat…) ne sont pas proposées : ce sont des catégories. Les codes -1 restent inclus faute de définition documentée ; vérifiez leur sens avant interprétation.")
+        st.download_button("Exporter la matrice CSV",csv_securise(corr, index=True),
                            "allergylab_correlations.csv","text/csv")
         save_history("Corrélations",{"variables":chosen,"méthode":method},corr.to_dict())
     else: st.info("Choisissez au moins deux variables.")
@@ -657,7 +667,7 @@ elif selected == "Historique":
     else:
         hist=pd.DataFrame(st.session_state.analysis_history)
         show_table(hist,use_container_width=True,hide_index=True)
-        st.download_button("Exporter l’historique CSV",hist.to_csv(index=False).encode("utf-8-sig"),
+        st.download_button("Exporter l’historique CSV",csv_securise(hist, index=False),
                            "allergylab_historique.csv","text/csv")
         if st.button("Vider l’historique de cette session"):
             st.session_state.analysis_history=[]; st.rerun()

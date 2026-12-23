@@ -105,8 +105,8 @@ L'agent s'adresse à des chercheurs en allergologie qui travaillent sur ce jeu d
 
 ### Valeurs spéciales
 
-- 9 = « non renseigné » dans Rural_or_urban_area (rapprochement solide) : exclu et compté à part. Skin_Symptoms, Age_of_onsets et Treatment_of_rhinitis sont traités de la même façon, mais le rapprochement par libellé n'est pas confirmé ; pour Skin_Symptoms, le dictionnaire dit « sans objet ». Treatment_of_athsma et Treatment_of_atopic_dematitis : sens du 9 non confirmé, pas d'exclusion. Dans Age et Blood_Month_sample, 9 est une vraie valeur.
-- -1 : signalé, jamais recodé ni exclu ; son sens n'est pas confirmé.
+- Cellule vide : absence de mesure par la puce ou donnée absente ; jamais un résultat négatif.
+- `-1` et `9` : codes ambigus selon la soutenance ; ils sont comptés et signalés, sans recodage ni exclusion automatique. Leur sens ne doit pas être inventé.
 
 ### Résultats mesurés
 
@@ -141,16 +141,16 @@ Décision d'équipe : variante B, `CodeAgent` fermé. Le modèle n'a accès aux 
 
 Une interface web (Streamlit) pour explorer le tableau sans écrire de code : statistiques descriptives, comparaison des puces, corrélations, qualité des données, analyse exploratoire et une discussion avec l'agent. Elle est dans `equipe/analyse/interface/app.py`.
 
-Elle ne fait pas partie du verrouillage (la règle 6 fige les dépendances) : streamlit et plotly sont fournis à chaque lancement, et le premier lancement demande internet pour les télécharger. Depuis la racine du dépôt :
+Elle ne fait pas partie du verrouillage (la règle 6 fige les dépendances) : streamlit (version 1.68.0, celle des tests : le CSS cible la structure interne de Streamlit et peut se dérégler avec une autre version) et plotly sont fournis à chaque lancement, et le premier lancement demande internet pour les télécharger. Depuis la racine du dépôt :
 
 ```
-uv run --with streamlit --with plotly streamlit run equipe/analyse/interface/app.py
+uv run --with streamlit==1.68.0 --with plotly streamlit run equipe/analyse/interface/app.py
 ```
 
 Pour l'onglet d'analyse exploratoire, ajouter `--with scikit-learn` :
 
 ```
-uv run --with streamlit --with plotly --with scikit-learn streamlit run equipe/analyse/interface/app.py
+uv run --with streamlit==1.68.0 --with plotly --with scikit-learn streamlit run equipe/analyse/interface/app.py
 ```
 
 Sans scikit-learn, cet onglet affiche un message et le reste fonctionne.
@@ -158,9 +158,27 @@ Sans scikit-learn, cet onglet affiche un message et le reste fonctionne.
 Identité visuelle « AllergyLab Premium » : les couleurs viennent du thème natif de `.streamlit/config.toml` (lu quand on lance streamlit depuis la racine du dépôt) et du CSS de `app.py` ; le logo et le favicon sont dans `equipe/analyse/interface/assets/`. Pour vérifier que chaque page se charge, sans appel au modèle :
 
 ```
-uv run --with streamlit --with plotly --with scikit-learn python equipe/analyse/interface/verifier_interface.py
+uv run --with streamlit==1.68.0 --with plotly --with scikit-learn python equipe/analyse/interface/verifier_interface.py
 ```
 
-Limite : l'assistant interroge toujours le jeu officiel du dépôt, même quand un CSV importé est actif dans les autres pages.
+Vérification approfondie (chaque page est utilisée, pas seulement ouverte : listes, cases, boutons ; jeu officiel, puis CSV importés) :
+
+```
+uv run --with streamlit==1.68.0 --with plotly --with scikit-learn python equipe/analyse/interface/verifier_pages_a_fond.py --rapide
+```
+
+Sans `--rapide`, les 252 variables numériques sont toutes testées (environ 4 minutes). Ce n'est pas une vérification visuelle : l'apparence dans un navigateur se regarde à la main.
+
+Import d'un CSV : `equipe/analyse/lecture_csv.py` lit le fichier (encodage, séparateur, virgule décimale). Dans le bloc clinique du fichier officiel, une virgule sépare des codes (« 1,3 » = codes 1 et 3) et n'est jamais lue comme une décimale. Les valeurs -1 et 9 ne sont pas modifiées.
+
+L'assistant interroge le jeu actif : officiel ou CSV importé. Le DataFrame actif est transmis explicitement à l'agent et son contexte est restauré après chaque appel. Les colonnes absentes du dictionnaire AllergyLab restent inconnues et ne reçoivent pas de signification inventée.
+
+Tests : `uv run --with scikit-learn pytest -q` lance le kit et les tests de l'équipe (397 réussis, 1 ignoré faute de dépôt git dans une archive) ; sans scikit-learn, les 6 tests du machine learning sont ignorés (391 réussis, 2 ignorés). Avant, seuls les 184 tests du kit étaient lancés.
 
 Attention : l'onglet de discussion appelle l'agent de l'équipe. Chaque question fait donc un appel payant au modèle, et l'agent exécute du code sur votre machine (voir « Ce qu'un agent ouvert peut faire »). La clé d'API reste hors du dépôt : l'interface ne la lit pas, elle est lue par le kit comme pour `uv run kit agent`.
+
+## Audit de reprise (jour 21)
+
+- `AUDIT.md` : rapport complet, avec un statut par point (validé, corrigé et testé, anomalie confirmée, à corriger, à confirmer, non testé).
+- `equipe/analyse/dictionnaire_variables.csv` : les 256 variables (nature statistique, codes spéciaux, manquants, puces qui mesurent, problèmes, correction). Régénéré par `uv run python -m equipe.analyse.construire_dictionnaire`. Les descriptions non documentées sont marquées « à confirmer ».
+- `equipe/analyse/tests_stat.py` : corrélations Spearman et Pearson avec p-value et correction de Benjamini-Hochberg, sans scipy (comparés à scipy dans les tests).

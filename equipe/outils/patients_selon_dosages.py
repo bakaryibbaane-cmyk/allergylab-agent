@@ -163,6 +163,7 @@ def patients_selon_dosages(
         )
     nombre = int((population & verifie).sum())
     moins_un = int((dosages[population] == -1).sum().sum())
+    neuf = int((dosages[population] == 9).sum().sum())
 
     operateur = communs.OPERATEURS[">=" if inclusif else ">"][1]
     sujet = "n'ont aucun dosage" if regle == "aucun_positif" else "ont au moins un dosage"
@@ -191,9 +192,9 @@ def patients_selon_dosages(
                 f" Attention : {filtre_colonne!r} n'est retenue que pour {round(100 * taux)} % des patients évalués, "
                 "résultat non représentatif de toute la cohorte."
             )
-    if moins_un:
+    if moins_un or neuf:
         texte += (
-            f" {communs.entier(moins_un)} valeurs -1 parmi ces patients : comptées comme mesures non positives, "
-            "leur sens n'est pas confirmé, elles n'ont pas été recodées."
+            f" Codes ambigus parmi ces patients : -1 = {communs.entier(moins_un)} ; 9 = {communs.entier(neuf)} "
+            "(comptés et signalés, sans recodage ; sens non confirmé)."
         )
     return texte
